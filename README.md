@@ -44,6 +44,7 @@ HGhub 客户端下载：<https://github.com/Minireel/HGhub/releases>
 | `zy360.source` 360资源站 | 首页 / 分类 / 搜索 / 详情 / 播放 | 成人内容，「内容范围」选「完整」 |
 | `fhapi.source` 番号资源站 | 首页 / 分类 / 搜索 / 详情 / 播放 | 成人内容，「内容范围」选「完整」 |
 | `zuida.source` 最大资源 | 首页 / 分类 / 搜索 / 详情 / 播放 | 成人内容，「内容范围」选「完整」 |
+| `vivy.source` vivyTV | 首页 / 分类 / 榜单 / 搜索 / 详情 / 播放 | 动漫站，无需登录 |
 
 ```
 manifest/manifest.json      插件列表，订阅入口
@@ -79,6 +80,7 @@ plugins/ikunzy.source.js 单文件插件
 plugins/lz.source.js 单文件插件
 plugins/zy360.source.js 单文件插件
 plugins/zuida.source.js 单文件插件
+plugins/vivy.source.js 单文件插件
 ```
 
 ## 订阅

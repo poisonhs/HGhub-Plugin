@@ -225,6 +225,13 @@
       "version": "1.0.1",
       "description": "最大资源（zuida.xyz）单文件数据源：苹果CMS 采集接口直连 /api.php/provide/vod/，12.7 万条；首页、大栏分类、搜索、详情全走 JSON，不解析页面。接口的分类表是扁平的、没有父级字段，所以按站点栏目结构分成电影/剧集/综艺/动漫/短剧/伦理六个大栏，分类名仍每次从接口现取，大栏内按子栏目顺序接续翻页（分类页因此只拉 6 个预览而不是五十多个，站点对连续请求很敏感）；搜索走站内 ajax/suggest 取 id 再用 ids 回填，避开会弹验证码的网页搜索；播放是 v*.zuidazym3u8.com 上的直连 HLS、明文 TS 落在 snv*.tscjzy.com、无需请求头；不提供体育（48 及篮球足球斯诺克 49/50/52）；主站被 Cloudflare 限流时切同库镜像 www.zuidazy.co；含伦理栏目，故声明 mature",
       "url": "../plugins/zuida.source.js"
+    },
+    {
+      "id": "vivy.source",
+      "name": "vivyTV",
+      "version": "1.0.0",
+      "description": "vivyTV（vivyv.com）单文件数据源：动漫站；数据来自 cycani.org 的 JSON 接口（要带 X-App-Name / X-App-Version / X-Time-Zone 三个头）。首页给最近更新、今日更新、榜单与剧场版并带题材分区；分类分番剧（全部 + 11 个题材标签）、剧场版、新番表（周一到周日）、排行榜（TV番组 / 剧场番组）四栏；搜索、详情全走 JSON，长番分集每页 50 集并用 listEpisodes 续读；播放地址先从 vivyv.com/cyc-token 取 JWT，再调 /api/v2/sections/{id}/play-url 换 *.cycstream.com 的 MP4 直链（约 5 小时有效，按 expiresAt 自动重新解析）；封面走百度图床直链；无需登录，播放不带请求头",
+      "url": "../plugins/vivy.source.js"
     }
   ]
 }
