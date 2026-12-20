@@ -1,10 +1,10 @@
 export const meta = {
   id: 'bfzy.source',
   name: '暴风资源',
-  version: '1.0.4',
+  version: '1.0.5',
   protocol: 1,
   kind: 'source',
-  description: '暴风资源采集接口单文件数据源：搜索、分类、详情与 m3u8 直连播放。',
+  description: '暴风资源采集接口单文件数据源：搜索、分类、详情与 m3u8 直连播放。源站会把同一集复制到多个分发域名（v.fengbao14/15、baofeng12、s3.bfllvip、c1.rrcdnbf* 等），新内容常落在未列出的新域名上；取流前先探原地址，探不通就对已知全部分发域名并发探测同一路径，选第一个能出 m3u8 的，避免旧版本因域名表缺失而把死链交给播放器。',
   defaultHeaders: { Referer: 'https://bfzyapi.com/' },
   timeouts: { read: 20, playback: 25 },
 };
@@ -119,16 +119,21 @@ function flagLabel(flag) {
 // 实测《牧神记》第 1–59 集里，v.fengbao8.com 有 59/59，c1.rrcdnbf6/5 各只有前 31 集，
 // 其余域名一条都没有。所以这里不做「谁是谁的镜像」的假设，全量并列去试，谁出清单用谁。
 const MIRROR_HOSTS = [
+  'v.fengbao14.com',
+  'v.fengbao15.com',
+  'baofeng12.com',
+  'fengbao13.com',
+  's3.bfllvip.com',
+  's1.bfllvip.com',
+  'v.fengbao8.com',
+  'v.baofeng9.com',
+  'bfeng10.com',
+  'bfeng11.com',
   'c1.rrcdnbf6.com',
   'c1.rrcdnbf5.com',
   'c1.rrcdnbf4.com',
+  'c1.rrcdnbf2.com',
   'c1.ddbbffcdn.com',
-  'v.fengbao8.com',
-  'v.fengbao14.com',
-  'fengbao13.com',
-  'v.baofeng9.com',
-  'bfeng11.com',
-  's3.bfllvip.com',
   'p.bvvvvvvv7f.com',
   'p.bvvvvvvvvv1f.com',
 ];
@@ -137,10 +142,37 @@ function mirrorsOf(url) {
   const m = norm(url).match(/^(https?:\/\/)([^/]+)(\/.*)$/i);
   if (!m) return [];
   const host = m[2].toLowerCase();
-  if (!MIRROR_HOSTS.includes(host)) return [];
-  return MIRROR_HOSTS.filter(h => h !== host)
-    .slice(0, 6)
-    .map(h => `${m[1]}${h}${m[3]}`);
+  // 原域名不在已知表里也照样换：源站会启用新分发域名（同一路径），
+  // 只认旧表会把新域名上的死链原样交出去。
+  return MIRROR_HOSTS.filter(h => h !== host).map(h => `${m[1]}${h}${m[3]}`);
+}
+
+function probeAny(hg, urls, ctx) {
+  return new Promise(resolve => {
+    let pending = urls.length;
+    let settled = false;
+    if (!pending) {
+      resolve(null);
+      return;
+    }
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    for (const url of urls) {
+      probeStream(hg, url, ctx)
+        .then(ok => {
+          if (settled) return;
+          if (ok) finish(url);
+          else if (--pending === 0) finish(null);
+        })
+        .catch(() => {
+          if (settled) return;
+          if (--pending === 0) finish(null);
+        });
+    }
+  });
 }
 
 async function probeStream(hg, url, ctx) {
@@ -149,7 +181,7 @@ async function probeStream(hg, url, ctx) {
       url,
       responseType: 'text',
       headers: { Referer: 'https://bfzyapi.com/' },
-      timeoutMs: 6000,
+      timeoutMs: 5000,
       maxBytes: 512 * 1024,
       retry: 0,
       signal: ctx.signal,
@@ -336,9 +368,7 @@ export default hg => {
         // 原地址探不通就并行试同组镜像，哪个能出清单用哪个。
         const alts = mirrorsOf(url);
         if (alts.length) {
-          const hit = (
-            await Promise.all(alts.map(alt => probeStream(hg, alt, ctx).then(ok => (ok ? alt : null))))
-          ).find(Boolean);
+          const hit = await probeAny(hg, alts, ctx);
           if (hit) return { streams: [{ ...stream, url: hit }] };
         }
         // 原地址和镜像都探不通，仍然原样交出去：宿主的播放器有自己的重试和 refresh，
