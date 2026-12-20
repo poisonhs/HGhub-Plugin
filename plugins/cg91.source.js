@@ -1,7 +1,7 @@
 export const meta = {
   id: 'cg91.source',
   name: '91吃瓜',
-  version: '1.0.2',
+  version: '1.0.3',
   protocol: 1,
   kind: 'source',
   description: '91吃瓜网（91cg1.com）：二十五分类分页、搜索、详情多段视频；正文封面是 AES-128-CBC 密文，交给宿主原生 transform 解密；播放走 DPlayer 配置里的 HLS 直链。',
@@ -64,6 +64,20 @@ const DETAIL_RE = /^https?:\/\/(?:www\.)?91cg1\.com\/(?:archives|index\.php\/arc
 
 const norm = s => (typeof s === 'string' ? s : '');
 const trim = s => norm(s).replace(/\s+/g, ' ').trim();
+// loadBannerDirect 的参数是 JS 字符串字面量：现在主题输出双引号并把 / 写成 \/
+function jsString(raw) {
+  return norm(raw)
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\([\\'"\/bfnrt])/g, (_, c) => {
+      if (c === 'b') return '\b';
+      if (c === 'f') return '\f';
+      if (c === 'n') return '\n';
+      if (c === 'r') return '\r';
+      if (c === 't') return '\t';
+      return c;
+    });
+}
 const pageNo = cursor => {
   const n = Number(cursor);
   return Number.isInteger(n) && n > 0 ? n : 1;
@@ -114,8 +128,8 @@ export default hg => {
       if (!title) continue;
       seen.add(m[1]);
       const item = { id: m[1], title, type: 'movie' };
-      const banner = card.html().match(/loadBannerDirect\(\s*'([^']+)'/);
-      const cover = coverRef(banner ? banner[1] : '');
+      const banner = card.html().match(/loadBannerDirect\(\s*(['"])((?:\\.|[^\\])*?)\1/);
+      const cover = coverRef(banner ? jsString(banner[2]) : '');
       if (cover) item.cover = cover;
       const badge = card.first('span.wraps');
       const badgeText = trim(badge && badge.text());
