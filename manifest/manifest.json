@@ -3,13 +3,6 @@
   "description": "HPP 1.0 单文件数据源",
   "plugins": [
     {
-      "id": "bfzy.source",
-      "name": "暴风资源",
-      "version": "1.0.6",
-      "description": "暴风资源采集接口单文件数据源：搜索、分类、详情与 m3u8 直连播放；隐藏电影解说、预告片、体育赛事、短剧大全四个目录；多集按实际集数展示；分发域名表补全 v.fengbao15 / baofeng12 / bfeng10 / s1.bfllvip / c1.rrcdnbf2 等 17 个 CDN，原地址探不通时对全部已知分发域名并发探测同路径、取第一个能用的；探测同时校验首段 / KEY / MAP，避免清单 200 但分片 404 的旧缓存被当成可用；媒体请求显式带 Chrome UA 与 Referer",
-      "url": "../plugins/bfzy.source.js"
-    },
-    {
       "id": "tangxin.vlog",
       "name": "糖心Vlog",
       "version": "1.0.1",
