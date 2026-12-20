@@ -1,15 +1,23 @@
 export const meta = {
   id: 'bfzy.source',
   name: '暴风资源',
-  version: '1.0.5',
+  version: '1.0.6',
   protocol: 1,
   kind: 'source',
   description: '暴风资源采集接口单文件数据源：搜索、分类、详情与 m3u8 直连播放。源站会把同一集复制到多个分发域名（v.fengbao14/15、baofeng12、s3.bfllvip、c1.rrcdnbf* 等），新内容常落在未列出的新域名上；取流前先探原地址，探不通就对已知全部分发域名并发探测同一路径，选第一个能出 m3u8 的，避免旧版本因域名表缺失而把死链交给播放器。',
-  defaultHeaders: { Referer: 'https://bfzyapi.com/' },
+  defaultHeaders: {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    Referer: 'https://bfzyapi.com/',
+    Accept: '*/*',
+  },
   timeouts: { read: 20, playback: 25 },
 };
 
 const API = 'https://bfzyapi.com/api.php/provide/vod/';
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const PROBE_HEADERS = { 'User-Agent': UA, Referer: 'https://bfzyapi.com/', Accept: '*/*' };
 const TYPE_BY_ID = { 20: 'movie', 30: 'series', 39: 'anime', 45: 'variety', 58: 'short', 28: 'documentary', 50: 'movie' };
 
 function mediaType(row) {
@@ -175,18 +183,111 @@ function probeAny(hg, urls, ctx) {
   });
 }
 
-async function probeStream(hg, url, ctx) {
+function makeSignalGate(ctx, ms) {
+  if (typeof AbortController === 'undefined' || typeof setTimeout !== 'function') {
+    return { signal: ctx && ctx.signal, dispose() {} };
+  }
+  const controller = new AbortController();
+  const abort = () => {
+    try {
+      controller.abort();
+    } catch (e) {
+      /* 已中止 */
+    }
+  };
+  const outer = ctx && ctx.signal;
+  if (outer) {
+    if (outer.aborted) abort();
+    else if (typeof outer.addEventListener === 'function') outer.addEventListener('abort', abort);
+  }
+  const timer = setTimeout(abort, ms);
+  return {
+    signal: controller.signal,
+    dispose() {
+      if (timer !== undefined && timer !== null) {
+        try {
+          clearTimeout(timer);
+        } catch (e) {
+          /* ignore */
+        }
+      }
+      if (outer && typeof outer.removeEventListener === 'function') {
+        outer.removeEventListener('abort', abort);
+      }
+    },
+  };
+}
+
+async function headOk(hg, url, ctx) {
+  try {
+    const res = await hg.http.fetch({
+      url,
+      method: 'HEAD',
+      responseType: 'text',
+      headers: PROBE_HEADERS,
+      timeoutMs: 4500,
+      maxBytes: 2048,
+      retry: 0,
+      signal: ctx.signal,
+    });
+    if (res.ok) return true;
+    if (res.status && res.status !== 404) {
+      const ranged = await hg.http.fetch({
+        url,
+        responseType: 'bytes',
+        headers: { ...PROBE_HEADERS, Range: 'bytes=0-1' },
+        timeoutMs: 4500,
+        maxBytes: 4096,
+        retry: 0,
+        signal: ctx.signal,
+      });
+      return ranged.ok;
+    }
+    return false;
+  } catch (error) {
+    if (error && error.code === 'CANCELLED') throw error;
+    return false;
+  }
+}
+
+async function probeStream(hg, url, ctx, depth) {
   try {
     const res = await hg.http.fetch({
       url,
       responseType: 'text',
-      headers: { Referer: 'https://bfzyapi.com/' },
+      headers: PROBE_HEADERS,
       timeoutMs: 5000,
-      maxBytes: 512 * 1024,
+      maxBytes: 1024 * 1024,
       retry: 0,
       signal: ctx.signal,
     });
-    return res.ok && norm(res.data).trimStart().startsWith('#EXTM3U');
+    if (!res.ok) return false;
+    const text = norm(res.data);
+    if (!text.trimStart().startsWith('#EXTM3U')) return false;
+    const base = res.url || url;
+    if (/#EXT-X-STREAM-INF/i.test(text)) {
+      if (depth > 0) return false;
+      const variant = text
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .find(s => s && !s.startsWith('#'));
+      if (!variant) return false;
+      return probeStream(hg, new URL(variant, base).toString(), ctx, 1);
+    }
+    const lines = text.split(/\r?\n/).map(s => s.trim());
+    const keyLine = lines.find(s => s.startsWith('#EXT-X-KEY') && /URI="/.test(s));
+    if (keyLine) {
+      const ku = (keyLine.match(/URI="([^"]+)"/) || [])[1];
+      if (ku && !(await headOk(hg, new URL(ku, base).toString(), ctx))) return false;
+    }
+    const mapLine = lines.find(s => s.startsWith('#EXT-X-MAP') && /URI="/.test(s));
+    if (mapLine) {
+      const mu = (mapLine.match(/URI="([^"]+)"/) || [])[1];
+      if (mu && !(await headOk(hg, new URL(mu, base).toString(), ctx))) return false;
+    }
+    const seg = lines.find(s => s && !s.startsWith('#'));
+    if (!seg) return false;
+    return await headOk(hg, new URL(seg, base).toString(), ctx);
   } catch (error) {
     if (error && error.code === 'CANCELLED') throw error;
     return false;
@@ -203,7 +304,13 @@ function streamUrlFrom(row, playlistId, episodeId) {  const groups = norm(row.vo
   const entry = entries[ei];
   if (!entry) return null;
   const at = entry.indexOf('$');
-  return at > 0 ? entry.slice(at + 1) : entry;
+  const raw = at > 0 ? entry.slice(at + 1) : entry;
+  if (!/^https?:\/\//i.test(raw)) return '';
+  try {
+    return new URL(raw.trim()).toString();
+  } catch (e) {
+    return '';
+  }
 }
 
 export default hg => {
@@ -212,7 +319,7 @@ export default hg => {
       url: API,
       query,
       responseType: 'json',
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', 'User-Agent': UA },
       signal: ctx.signal,
       retry: 1,
       cache: { ttlSec: 120, staleIfErrorSec: 600 },
@@ -362,14 +469,26 @@ export default hg => {
         // 采集接口给的地址是硬编码在数据里的，站点会换 CDN，旧的就成了死链。
         // 但「我这台机器探不通」不等于「播不了」——线路、劫持、edge 回源差异都会让
         // 探测失败而播放器照样能播。所以探测只用来找镜像，绝不拿它拦播放。
-        if (await probeStream(hg, url, ctx)) {
-          return { streams: [stream] };
-        }
-        // 原地址探不通就并行试同组镜像，哪个能出清单用哪个。
-        const alts = mirrorsOf(url);
-        if (alts.length) {
-          const hit = await probeAny(hg, alts, ctx);
-          if (hit) return { streams: [{ ...stream, url: hit }] };
+        const gate = makeSignalGate(ctx, 15000);
+        const probeCtx = { signal: gate.signal };
+        try {
+          if (await probeStream(hg, url, probeCtx, 0)) {
+            return { streams: [stream] };
+          }
+          // 原地址探不通就并行试同组镜像，哪个能出清单且首段可用就用哪个。
+          const alts = mirrorsOf(url);
+          if (alts.length) {
+            const hit = await probeAny(hg, alts, probeCtx);
+            if (hit) return { streams: [{ ...stream, url: hit }] };
+          }
+        } catch (error) {
+          if (error && error.code === 'CANCELLED' && !(ctx && ctx.signal && ctx.signal.aborted)) {
+            /* 本地探测预算用完，按原地址交给播放器 */
+          } else {
+            throw error;
+          }
+        } finally {
+          gate.dispose();
         }
         // 原地址和镜像都探不通，仍然原样交出去：宿主的播放器有自己的重试和 refresh，
         // 由它判死比插件替用户判死更靠谱。
