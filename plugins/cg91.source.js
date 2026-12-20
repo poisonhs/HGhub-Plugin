@@ -1,7 +1,7 @@
 export const meta = {
   id: 'cg91.source',
   name: '91吃瓜',
-  version: '1.0.3',
+  version: '1.0.4',
   protocol: 1,
   kind: 'source',
   description: '91吃瓜网（91cg1.com）：二十五分类分页、搜索、详情多段视频；正文封面是 AES-128-CBC 密文，交给宿主原生 transform 解密；播放走 DPlayer 配置里的 HLS 直链。',
@@ -111,13 +111,37 @@ export default hg => {
     return unwrapShell(res.data);
   }
 
-  async function fetchDoc(path, ctx, ttl) {
-    const doc = hg.html.parse(await fetchText(path, ctx, ttl));
+  async function fetchPage(path, ctx, ttl) {
+    const raw = await fetchText(path, ctx, ttl);
+    const doc = hg.html.parse(raw);
     if (!doc.select('a').length) throw new hg.PluginError('UPSTREAM_CHANGED', '页面结构异常，稍后重试');
-    return doc;
+    return { doc, raw };
   }
 
-  function cardsOf(root) {
+  async function fetchDoc(path, ctx, ttl) {
+    return (await fetchPage(path, ctx, ttl)).doc;
+  }
+
+  // 列表封面地址只出现在卡片内的内联 <script> 里。有的宿主 DOM 序列化会丢掉/改写脚本内容，
+  // 所以优先按原始 HTML 的卡片区间配对 id → loadBannerDirect(...)，取不到再用 card.html()。
+  function bannerCovers(raw) {
+    const map = new Map();
+    const text = norm(raw);
+    const re = /<div[^>]*\bid=["']?post-card-(\d+)["']?[^>]*>/gi;
+    const marks = [];
+    let m;
+    while ((m = re.exec(text))) marks.push({ id: m[1], start: m.index });
+    for (let i = 0; i < marks.length; i++) {
+      const end = i + 1 < marks.length ? marks[i + 1].start : text.length;
+      const seg = text.slice(marks[i].start, end);
+      const b = seg.match(/loadBannerDirect\(\s*(['"])((?:\\.|[^\\])*?)\1/);
+      if (b) map.set(marks[i].id, jsString(b[2]));
+    }
+    return map;
+  }
+
+  function cardsOf(root, raw) {
+    const covers = raw ? bannerCovers(raw) : null;
     const out = [];
     const seen = new Set();
     for (const card of root.select('div.post-card')) {
@@ -128,8 +152,12 @@ export default hg => {
       if (!title) continue;
       seen.add(m[1]);
       const item = { id: m[1], title, type: 'movie' };
-      const banner = card.html().match(/loadBannerDirect\(\s*(['"])((?:\\.|[^\\])*?)\1/);
-      const cover = coverRef(banner ? jsString(banner[2]) : '');
+      let bannerUrl = (covers && covers.get(m[1])) || '';
+      if (!bannerUrl) {
+        const banner = card.html().match(/loadBannerDirect\(\s*(['"])((?:\\.|[^\\])*?)\1/);
+        if (banner) bannerUrl = jsString(banner[2]);
+      }
+      const cover = coverRef(bannerUrl);
       if (cover) item.cover = cover;
       const badge = card.first('span.wraps');
       const badgeText = trim(badge && badge.text());
@@ -172,14 +200,14 @@ export default hg => {
       async getSections(params, ctx) {
         const sections = [];
         for (const sec of HOME_SECTIONS) {
-          let doc;
+          let page;
           try {
-            doc = await fetchDoc(sec.path || '/', ctx, 900);
+            page = await fetchPage(sec.path || '/', ctx, 900);
           } catch (error) {
             if (error && (error.code === 'CANCELLED' || error.code === 'RATE_LIMITED')) throw error;
             continue;
           }
-          const items = cardsOf(doc);
+          const items = cardsOf(page.doc, page.raw);
           if (!items.length) continue;
           sections.push({ id: `s${sections.length}`, title: sec.title, layout: 'grid', items });
         }
@@ -202,10 +230,10 @@ export default hg => {
         const cat = CATS[idx];
         const want = pageNo(params.cursor);
         const base = `/category/${cat.slug}/`;
-        const doc = await fetchDoc(want === 1 ? base : `${base}${want}/`, ctx, 300);
-        const items = cardsOf(doc);
+        const page = await fetchPage(want === 1 ? base : `${base}${want}/`, ctx, 300);
+        const items = cardsOf(page.doc, page.raw);
         const out = { items };
-        if (items.length && hasNext(doc, `${base}${want + 1}/`)) out.next = String(want + 1);
+        if (items.length && hasNext(page.doc, `${base}${want + 1}/`)) out.next = String(want + 1);
         return out;
       },
     },
@@ -216,10 +244,10 @@ export default hg => {
         if (!query) return { items: [], next: null };
         const want = pageNo(params.cursor);
         const base = `/search/${encodeURIComponent(query)}/`;
-        const doc = await fetchDoc(want === 1 ? base : `${base}${want}/`, ctx, 120);
-        const items = cardsOf(doc);
+        const page = await fetchPage(want === 1 ? base : `${base}${want}/`, ctx, 120);
+        const items = cardsOf(page.doc, page.raw);
         const out = { items };
-        if (items.length && hasNext(doc, `${base}${want + 1}/`)) out.next = String(want + 1);
+        if (items.length && hasNext(page.doc, `${base}${want + 1}/`)) out.next = String(want + 1);
         return out;
       },
     },
