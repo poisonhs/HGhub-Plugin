@@ -1,11 +1,11 @@
 export const meta = {
   id: 'lovebox.source',
   name: '18PORNY',
-  version: '1.0.0',
+  version: '1.0.1',
   protocol: 1,
   kind: 'source',
   description:
-    '18PORNY（lovebox.xm0108.lol / 18porny.cloud）：MacCMS + ys002 模板，九大分区与子分类分页、短剧集库、关键词搜索、单集详情与选集、HLS 直连。播放地址由播放页 player_aaaa 下发，m3u8、AES-128 密钥与切片都是绝对地址，不需要额外请求头。',
+    '18PORNY（lovebox.xm0108.lol / 18porny.cloud）：新版 Nuxt 模板，首页走 /index/home.html，分类树运行时从 /label/cat.html 解析并按数字分类分页，短剧集库、关键词搜索、单集详情与选集；播放页从 Nuxt 数据里取 m3u8 直链，AES-128 密钥与切片都是绝对地址。',
   mature: true,
   linkDomains: [
     'lovebox.xm0108.lol',
@@ -16,6 +16,8 @@ export const meta = {
     'pp2.xbp261111.top',
     '98jpg1.vip',
     'jpxjpg11.top',
+    'img.zqudu.com',
+    'play.zqudu.com',
   ],
   defaultHeaders: {
     'User-Agent':
@@ -31,112 +33,9 @@ const UA =
 const BASES = ['https://lovebox.xm0108.lol', 'https://www.18porny.cloud'];
 const SITE = BASES[0];
 
-// 父分类就是 /vod/type/id/{slug}.html 的 slug，子分类同级同形，所以点击父项也能直接出列表。
-const CATS = [
-  {
-    id: 'guochan',
-    label: '国产专区',
-    children: [
-      ['zipaitoupai', '自拍偷拍'],
-      ['guochanjingpin', '国产精品'],
-      ['heiliaochigua', '黑料吃瓜'],
-      ['jiudiantanhua', '酒店探花'],
-      ['guochanchuanmei', '国产传媒'],
-    ],
-  },
-  {
-    id: 'rihan',
-    label: '日韩专区',
-    children: [
-      ['rihanwuma', '日韩无码'],
-      ['rihanjingpin', '日韩精品'],
-      ['zhongwenzimu', '中文字幕'],
-      ['avmingxing', 'AV明星'],
-    ],
-  },
-  {
-    id: 'oumeihaiwai',
-    label: '欧美海外',
-    children: [
-      ['oumeijiqing', '欧美激情'],
-      ['heirenticai', '黑人题材'],
-    ],
-  },
-  {
-    id: 'dongman',
-    label: '动漫专区',
-    children: [
-      ['3ddongman', '3D动漫'],
-      ['juqingdongman', '剧情动漫'],
-      ['zhongzidongman', '中字动漫'],
-      ['chengrendongman', '成人动漫'],
-    ],
-  },
-  {
-    id: 'ai',
-    label: 'AI专区',
-    children: [
-      ['aiduanju', 'AI短剧'],
-      ['aihuanlian', 'AI换脸'],
-    ],
-  },
-  {
-    id: 'zhuboxiezhen',
-    label: '主播写真',
-    children: [
-      ['wanghongzhubo', '网红主播'],
-      ['zhiboluoliao', '直播裸聊'],
-      ['meinvxiezhen', '美女写真'],
-    ],
-  },
-  {
-    id: 'juqinglunli',
-    label: '剧情伦理',
-    children: [
-      ['zhongwenjuqing', '中文剧情'],
-      ['lunliyingpian', '伦理影片'],
-      ['avjieshuo', 'AV解说'],
-      ['lunlunjuqing', '乱伦剧情'],
-      ['qiangzhiticai', '强制题材'],
-      ['touqingjuqing', '偷情剧情'],
-    ],
-  },
-  {
-    id: 'renwupianhao',
-    label: '人物偏好',
-    children: [
-      ['xueshengzhifu', '学生制服'],
-      ['renqishunv', '人妻熟女'],
-      ['jurumeiru', '巨乳美乳'],
-      ['shaonvticai', '少女题材'],
-      ['fanchaticai', '反差题材'],
-    ],
-  },
-  {
-    id: 'teseticai',
-    label: '特色题材',
-    children: [
-      ['piaojishilu', '嫖妓实录'],
-      ['renshouticai', '人兽题材'],
-      ['nvtongticai', '女同题材'],
-      ['smtiaojiao', 'SM调教'],
-      ['yansheticai', '颜射题材'],
-      ['koujiaoticai', '口交题材'],
-      ['ziweiticai', '自慰题材'],
-      ['duorenhuanqi', '多人换妻'],
-      ['yezhanchezhen', '野战车震'],
-      ['zhongkouwei', '重口味'],
-    ],
-  },
-  // 短剧走另一套模板（/topic/index.html），列表是竖版剧集卡而不是单集卡。
-  { id: 'series', label: '短剧集', children: [] },
-];
-
-const SLUGS = new Set();
-for (const cat of CATS) {
-  SLUGS.add(cat.id);
-  for (const [slug] of cat.children) SLUGS.add(slug);
-}
+// 站点改版后分类改用数字 ID；分类树从 /label/cat.html 运行时解析，避免写死站点分类。
+const CATEGORY_ID_RE = /^\d+$/;
+const SERIES_CATEGORY = { id: 'series', label: '短剧', children: [] };
 
 const SORTS = [
   { id: 'time', label: '最新发布' },
@@ -144,7 +43,7 @@ const SORTS = [
   { id: 'score', label: '评分最高' },
 ];
 
-const SITE_RE = /^https?:\/\/(?:lovebox\.xm0108\.lol|(?:www\.)?18porny\.cloud)\//i;
+const SITE_RE = /^https?:\/\/(?:lovebox\.xm0108\.lol|(?:www\.)?18porny\.cloud|(?:www\.)?18p\.(?:food|app|org)|(?:www\.)?18x\.lol)\//i;
 const ID_HREF_RE = /\/vod\/(?:play|detail)\/id\/(\d+)/;
 const PLAY_PATH_RE = /\/vod\/play\/id\/(\d+)\/sid\/(\d+)\/nid\/(\d+)\.html/;
 
@@ -212,12 +111,31 @@ function unescapeUrl(raw) {
   return trim(norm(raw).replace(/\\\//g, '/').replace(/&amp;/g, '&'));
 }
 
+// 新版播放页是 Nuxt SSR：m3u8 在 __NUXT_DATA__ 的 JSON 字符串里，斜杠写成 \u002F。
+function nuxtPlayUrl(html) {
+  const text = norm(html);
+  const re = /"(https?:(?:\\u002F|\\\/|\/)[^"]*?\.m3u8[^"]*)"/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    let raw = m[1];
+    try {
+      raw = JSON.parse(`"${raw}"`);
+    } catch {
+      raw = raw.replace(/\\u002F/g, '/').replace(/\\\//g, '/');
+    }
+    raw = raw.replace(/&amp;/g, '&');
+    if (/^https?:\/\//i.test(raw)) return raw;
+  }
+  return '';
+}
+
 function playUrlOf(html) {
   const cfg = playerConfig(html);
-  if (!cfg) return '';
-  const url = unescapeUrl(cfg.url);
-  if (!/^https?:\/\//i.test(url)) return '';
-  return url;
+  if (cfg) {
+    const url = unescapeUrl(cfg.url);
+    if (/^https?:\/\//i.test(url)) return url;
+  }
+  return nuxtPlayUrl(html);
 }
 
 export default function (hg) {
@@ -354,19 +272,39 @@ export default function (hg) {
   // 空结果页会顺手把「大家正在看」的推荐铺进来，直接对整页抓 article 会把这些当成命中，
   // 所以只在结果栅格里取卡片；剧集库用的是另一套栅格。
   function gridOf(doc) {
-    return doc.first('.ys2-results-grid') || doc.first('.ys2-series-grid') || doc;
+    return doc.first('.ys2-results-grid') || doc.first('.ys2-type-grid') || doc.first('.ys2-series-grid') || doc;
   }
 
-  function categoriesOf() {
-    if (!catCache) {
-      catCache = CATS.map(cat => ({
-        id: cat.id,
-        label: cat.label,
-        ...(cat.children.length
-          ? { children: cat.children.map(([id, label]) => ({ id, label })) }
-          : {}),
-      }));
+  async function loadCategories(ctx) {
+    if (catCache) return catCache;
+    const doc = hg.html.parse(await fetchHtml('/label/cat.html', ctx, 3600));
+    const out = [];
+    const byId = new Map();
+    for (const node of doc.select('a.ys2-category-card')) {
+      const m = norm(node.attr('href')).match(/(?:[?&]|&amp;)type=(\d+)/);
+      if (!m || byId.has(m[1])) continue;
+      const head = node.first('.ys2-category-card-copy h2') || node.first('h2');
+      const label = trim(head && head.text());
+      if (!label) continue;
+      const cat = { id: m[1], label, children: [] };
+      out.push(cat);
+      byId.set(cat.id, cat);
     }
+    for (const node of doc.select('.ys2-category-tags a')) {
+      const href = norm(node.attr('href'));
+      const type = href.match(/(?:[?&]|&amp;)type=(\d+)/);
+      const sub = href.match(/(?:[?&]|&amp;)subtype=(\d+)/);
+      if (!type || !sub) continue;
+      const parent = byId.get(type[1]);
+      if (!parent) continue;
+      const span = node.first('span');
+      const label = trim(span && span.text());
+      if (!label) continue;
+      if (!parent.children.some(c => c.id === sub[1])) parent.children.push({ id: sub[1], label });
+    }
+    if (!out.length) throw new hg.PluginError('UPSTREAM_CHANGED', '分类页结构已变化');
+    out.push({ id: SERIES_CATEGORY.id, label: SERIES_CATEGORY.label });
+    catCache = out.map(c => (c.children && c.children.length ? c : { id: c.id, label: c.label }));
     return catCache;
   }
 
@@ -449,11 +387,15 @@ export default function (hg) {
 
   function coverOf(doc, ld) {
     const poster = doc.first('[data-poster]');
-    const img = doc.first('.ys2-series-media img') || doc.first('img');
+    const img =
+      doc.first('.ys2-vod-series-poster img') ||
+      doc.first('.ys2-detail-player img') ||
+      doc.first('.ys2-series-media img') ||
+      doc.first('img');
     return imageOf(
       (ld && ld.image) ||
         (poster && poster.attr('data-poster')) ||
-        (img && img.attr('src')) ||
+        (img && (img.attr('src') || img.attr('data-src'))) ||
         ''
     );
   }
@@ -461,7 +403,7 @@ export default function (hg) {
   return {
     home: {
       async getSections(params, ctx) {
-        const html = await fetchHtml('/', ctx, 600);
+        const html = await fetchHtml('/index/home.html', ctx, 600);
         const doc = hg.html.parse(html);
         const sections = [];
         for (const node of doc.select('section.ys2-home-video-section')) {
@@ -484,28 +426,30 @@ export default function (hg) {
     },
 
     catalog: {
-      async getCategories() {
-        return categoriesOf();
+      async getCategories(params, ctx) {
+        return loadCategories(ctx);
       },
 
       async list(params, ctx) {
-        const slug = trim(params && params.categoryId).toLowerCase();
-        if (!SLUGS.has(slug)) throw new hg.PluginError('INVALID_ARGUMENT', '分类 ID 不合法');
+        const id = trim(params && params.categoryId).toLowerCase();
         const page = pageNo(params && params.cursor);
 
         let path;
-        if (slug === 'series') {
-          path = `/topic/index.html?by=time&page=${page}`;
+        let selector = 'article';
+        if (id === 'series') {
+          path = `/vod/index.html?isend=1&page=${page}`;
+          selector = 'article.ys2-series-card';
         } else {
+          if (!CATEGORY_ID_RE.test(id)) throw new hg.PluginError('INVALID_ARGUMENT', '分类 ID 不合法');
           const query = sortQuery(params && params.sort);
           path =
             page > 1
-              ? `/vod/show/id/${slug}/page/${page}.html${query}`
-              : `/vod/type/id/${slug}.html${query}`;
+              ? `/vod/show/id/${id}/page/${page}.html${query}`
+              : `/vod/type/id/${id}.html${query}`;
         }
 
         const doc = hg.html.parse(await fetchHtml(path, ctx, 120));
-        const items = cardsOf(gridOf(doc), 'article');
+        const items = cardsOf(gridOf(doc), selector);
         const out = { items };
         if (items.length >= 12) out.next = String(page + 1);
         return out;
@@ -582,8 +526,6 @@ export default function (hg) {
               episodes: [{ id: 'e1', index: 1, episodeNumber: 1, label: detail.title }],
             },
           ];
-          const raw = page.html;
-          rememberPage(`${id}:1`, raw);
           return detail;
         }
 
@@ -661,10 +603,11 @@ export default function (hg) {
         if (play && SITE_RE.test(raw)) return { mediaId: play[1], episodeId: `e${play[3]}` };
         const detail = raw.match(/\/vod\/detail\/id\/(\d+)/);
         if (detail && SITE_RE.test(raw)) return { mediaId: detail[1] };
-        const type = raw.match(/\/vod\/type\/id\/([a-z0-9_]+)\.html/i);
-        if (type && SLUGS.has(type[1].toLowerCase())) return { categoryId: type[1].toLowerCase() };
-        const show = raw.match(/\/vod\/show\/id\/([a-z0-9_]+)\//i);
-        if (show && SLUGS.has(show[1].toLowerCase())) return { categoryId: show[1].toLowerCase() };
+        const type = raw.match(/\/vod\/type\/id\/(\d+)\.html/i);
+        if (type) return { categoryId: type[1] };
+        const show = raw.match(/\/vod\/show\/id\/(\d+)\//i);
+        if (show) return { categoryId: show[1] };
+        if (/\/vod\/index\.html\?[^#]*isend=1/i.test(raw)) return { categoryId: 'series' };
         return null;
       },
     },
