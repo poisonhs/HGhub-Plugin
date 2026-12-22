@@ -1,10 +1,10 @@
 export const meta = {
   id: 'kxyy.source',
   name: '开心影院',
-  version: '1.0.1',
+  version: '1.0.2',
   protocol: 1,
   kind: 'source',
-  description: '开心影院（kxyy1.cc）：四个分类分页、关键词联想搜索、详情与多线路 m3u8 直连；主域异常自动切备用域名，遇到雷池 WAF 的 403+Set-Cookie 挑战会自动带 Cookie 重放同一 URL。',
+  description: '开心影院（kxyy1.cc）：四个分类分页、关键词联想搜索、详情与多线路 m3u8 直连；主域异常自动切备用域名，遇到雷池 WAF 的 403+Set-Cookie 挑战会自动重放同一 URL，宿主 Cookie 罐没生效时用挑战响应的 Set-Cookie 手工带 Cookie 兜底。',
   mature: false,
   linkDomains: ['www.kxyy1.cc', 'kxyy1.cc', 'kxyytv.com', 'v.fengbao14.com', 'v.lfthirtytwo.com'],
   timeouts: { read: 20, playback: 30 },
@@ -54,6 +54,31 @@ function unwrapBody(text) {
   return raw;
 }
 const trim = s => norm(s).replace(/\s+/g, ' ').trim();
+// 雷池挑战响应的 Set-Cookie 原样拼成 Cookie 头；宿主 Cookie 罐万一没带上，用它兜底重放。
+function cookieHeaderOf(res) {
+  const firstPair = raw => {
+    const s = norm(raw);
+    const head = s.split(';')[0].trim();
+    return head.includes('=') ? head : '';
+  };
+  const out = [];
+  if (res && Array.isArray(res.setCookies)) {
+    for (const item of res.setCookies) {
+      const pair = firstPair(item);
+      if (pair) out.push(pair);
+    }
+  }
+  if (!out.length && res && res.headers) {
+    const joined = norm(res.headers['set-cookie'] || res.headers['Set-Cookie']);
+    if (joined) {
+      for (const item of joined.split(/,(?=\s*[^;,=]+=)/)) {
+        const pair = firstPair(item);
+        if (pair) out.push(pair);
+      }
+    }
+  }
+  return out.join('; ');
+}
 const pageNo = cursor => {
   const n = Number(cursor);
   return Number.isInteger(n) && n > 0 ? n : 1;
@@ -72,20 +97,18 @@ export default hg => {
   async function fetchText(path, ctx, ttl) {
     const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
     if (path.startsWith('http')) {
-      let res = await hg.http.fetch({
-        url: path,
-        headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,application/json' },
-        signal: ctx.signal,
-      });
-      if (res.status === 403) {
-        res = await hg.http.fetch({
-          url: path,
-          headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,application/json' },
-          signal: ctx.signal,
-        });
+      let res = null;
+      let cookie = '';
+      for (let pass = 0; pass < 3; pass++) {
+        const headers = { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,application/json' };
+        if (pass === 2 && cookie) headers.Cookie = cookie;
+        res = await hg.http.fetch({ url: path, headers, signal: ctx.signal });
+        if (res.ok) return unwrapBody(res.data);
+        if (res.status !== 403) break;
+        cookie = cookieHeaderOf(res) || cookie;
       }
-      if (!res.ok) throw new hg.PluginError('UPSTREAM_ERROR', `站点返回 ${res.status}`);
-      return unwrapBody(res.data);
+      if (res && !res.ok) throw new hg.PluginError('UPSTREAM_ERROR', `站点返回 ${res.status}`);
+      throw new hg.PluginError('UPSTREAM_ERROR', '站点请求失败');
     }
     const start = HOSTS.indexOf(await pickHost(ctx));
     let lastStatus = 0;
@@ -94,16 +117,20 @@ export default hg => {
       const host = HOSTS[(start + i) % HOSTS.length];
       // 站点前面挂了雷池：首次访问会先回 403 + Set-Cookie + JS 跳转，
       // 宿主把 cookie 存下后，同一个 URL 重放一次就 200。不能把这次 403 当内容失败直接换域名。
+      let challengeCookie = '';
       for (let pass = 0; pass < 3; pass++) {
         let res;
+        const headers = {
+          'User-Agent': UA,
+          Accept: 'text/html,application/xhtml+xml,application/json',
+          Referer: `${host}/`,
+        };
+        // 前两遍让宿主用自己的 Cookie 罐；若宿主没保存挑战 Cookie，第三遍手工带上 403 响应里刚下发的 Set-Cookie。
+        if (pass === 2 && challengeCookie) headers.Cookie = challengeCookie;
         try {
           res = await hg.http.fetch({
             url: `${host}${path}`,
-            headers: {
-              'User-Agent': UA,
-              Accept: 'text/html,application/xhtml+xml,application/json',
-              Referer: `${host}/`,
-            },
+            headers,
             retry: 1,
             signal: ctx.signal,
             ...(ttl ? { cache: { ttlSec: ttl, staleIfErrorSec: 3600 } } : {}),
@@ -120,7 +147,10 @@ export default hg => {
           return unwrapBody(res.data);
         }
         lastStatus = res.status;
-        if (res.status === 403 && pass < 2) continue;
+        if (res.status === 403 && pass < 2) {
+          challengeCookie = cookieHeaderOf(res) || challengeCookie;
+          continue;
+        }
         break;
       }
     }

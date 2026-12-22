@@ -54,8 +54,8 @@
     {
       "id": "kxyy.source",
       "name": "开心影院",
-      "version": "1.0.1",
-      "description": "开心影院（kxyy1.cc）：四个分类分页、关键词联想搜索、详情与多线路 m3u8 直连；主域异常自动切备用域名，遇到雷池 WAF 的 403+Set-Cookie 挑战会自动带 Cookie 重放同一 URL。",
+      "version": "1.0.2",
+      "description": "开心影院（kxyy1.cc）：四个分类分页、关键词联想搜索、详情与多线路 m3u8 直连；主域异常自动切备用域名，遇到雷池 WAF 的 403+Set-Cookie 挑战会自动重放同一 URL，宿主 Cookie 罐没生效时用挑战响应的 Set-Cookie 手工带 Cookie 兜底。",
       "url": "../plugins/kxyy.source.js"
     },
     {
