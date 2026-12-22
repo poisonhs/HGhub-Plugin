@@ -1,10 +1,10 @@
 export const meta = {
   id: 'kxyy.source',
   name: '开心影院',
-  version: '1.0.0',
+  version: '1.0.1',
   protocol: 1,
   kind: 'source',
-  description: '开心影院（kxyy1.cc）：四个分类分页、关键词联想搜索、详情与多线路 m3u8 直连；主域异常自动切备用域名。',
+  description: '开心影院（kxyy1.cc）：四个分类分页、关键词联想搜索、详情与多线路 m3u8 直连；主域异常自动切备用域名，遇到雷池 WAF 的 403+Set-Cookie 挑战会自动带 Cookie 重放同一 URL。',
   mature: false,
   linkDomains: ['www.kxyy1.cc', 'kxyy1.cc', 'kxyytv.com', 'v.fengbao14.com', 'v.lfthirtytwo.com'],
   timeouts: { read: 20, playback: 30 },
@@ -70,8 +70,20 @@ export default hg => {
   }
 
   async function fetchText(path, ctx, ttl) {
+    const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
     if (path.startsWith('http')) {
-      const res = await hg.http.fetch({ url: path, signal: ctx.signal });
+      let res = await hg.http.fetch({
+        url: path,
+        headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,application/json' },
+        signal: ctx.signal,
+      });
+      if (res.status === 403) {
+        res = await hg.http.fetch({
+          url: path,
+          headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,application/json' },
+          signal: ctx.signal,
+        });
+      }
       if (!res.ok) throw new hg.PluginError('UPSTREAM_ERROR', `站点返回 ${res.status}`);
       return unwrapBody(res.data);
     }
@@ -80,31 +92,37 @@ export default hg => {
     let lastError = null;
     for (let i = 0; i < HOSTS.length; i++) {
       const host = HOSTS[(start + i) % HOSTS.length];
-      let res;
-      try {
-        res = await hg.http.fetch({
-          url: `${host}${path}`,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-            Accept: 'text/html,application/xhtml+xml,application/json',
-            Referer: `${host}/`,
-          },
-          retry: 1,
-          signal: ctx.signal,
-          ...(ttl ? { cache: { ttlSec: ttl, staleIfErrorSec: 3600 } } : {}),
-        });
-      } catch (error) {
-        lastError = error;
-        continue;
-      }
-      if (res.ok) {
-        if (host !== currentHost) {
-          currentHost = host;
-          hg.storage.set(HOST_KEY, host, { ttlSec: 86400 }).catch(() => {});
+      // 站点前面挂了雷池：首次访问会先回 403 + Set-Cookie + JS 跳转，
+      // 宿主把 cookie 存下后，同一个 URL 重放一次就 200。不能把这次 403 当内容失败直接换域名。
+      for (let pass = 0; pass < 3; pass++) {
+        let res;
+        try {
+          res = await hg.http.fetch({
+            url: `${host}${path}`,
+            headers: {
+              'User-Agent': UA,
+              Accept: 'text/html,application/xhtml+xml,application/json',
+              Referer: `${host}/`,
+            },
+            retry: 1,
+            signal: ctx.signal,
+            ...(ttl ? { cache: { ttlSec: ttl, staleIfErrorSec: 3600 } } : {}),
+          });
+        } catch (error) {
+          lastError = error;
+          break;
         }
-        return unwrapBody(res.data);
+        if (res.ok) {
+          if (host !== currentHost) {
+            currentHost = host;
+            hg.storage.set(HOST_KEY, host, { ttlSec: 86400 }).catch(() => {});
+          }
+          return unwrapBody(res.data);
+        }
+        lastStatus = res.status;
+        if (res.status === 403 && pass < 2) continue;
+        break;
       }
-      lastStatus = res.status;
     }
     if (lastStatus) throw new hg.PluginError('UPSTREAM_ERROR', `${HOSTS.length} 个镜像都返回 ${lastStatus}，可能是当前网络被拦`);
     if (lastError) throw lastError;
