@@ -19,7 +19,6 @@ HGhub 客户端下载：<https://github.com/Minireel/HGhub/releases>
 | `hlws.source` 51黑料 | 首页 / 分类 / 搜索 / 详情 / 播放 | 成人内容，「内容范围」选「完整」 |
 | `chengguo.source` 橙果短剧 | 首页 / 频道 / 搜索 / 详情 / 播放 | 成人内容，「内容范围」选「完整」 |
 | `jisu.source` 极速追剧 | 首页 / 分类 / 搜索 / 详情 / 播放 | |
-| `kxyy.source` 开心影院 | 首页 / 分类 / 搜索 / 详情 / 播放 | 需要关闭🛩️ |
 | `dhvideo.source` 豆花电影网 | 首页 / 分类 / 搜索 / 详情 / 播放 | 首集可能要等 3 MB 播放页，之后走缓存 |
 | `auete.source` Auete影视 | 首页 / 分类 / 详情 / 播放 | 站内搜索需图形验证码，未提供搜索 |
 | `netflixgc.source` 奈飞工厂 | 首页 / 分类 / 搜索 / 详情 / 播放 | |
@@ -56,7 +55,6 @@ plugins/juzong.source.js    单文件插件
 plugins/hlws.source.js      单文件插件
 plugins/chengguo.source.js  单文件插件
 plugins/jisu.source.js      单文件插件
-plugins/kxyy.source.js      单文件插件
 plugins/dhvideo.source.js   单文件插件
 plugins/auete.source.js     单文件插件
 plugins/netflixgc.source.js 单文件插件
