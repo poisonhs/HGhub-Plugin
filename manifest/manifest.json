@@ -229,8 +229,8 @@
     {
       "id": "youzi.source",
       "name": "柚子短剧",
-      "version": "1.0.0",
-      "description": "柚子短剧（youzidj.com）单文件数据源：首页五个分区、短剧/AI成人/AI魔改/AI换脸分类分页、搜索、详情；播放为 fMP4 HLS，需先 POST /api/account/bootstrap 建访客账户，再 POST /api/playback/{video}?mode=native 取 900 秒播放凭证；媒体经 youzidj.com 代理后 307 到 hls-pilot.youzidj.com；含成人内容，声明 mature",
+      "version": "1.0.1",
+      "description": "柚子短剧（youzidj.com）单文件数据源：首页五个分区、短剧/AI成人/AI魔改/AI换脸分类分页、搜索、详情；多季作品按标题第N季拆成独立条目并直取对应季页面，无季号的总览也自动聚合并支持整季 42 集；播放为 fMP4 HLS，需先 POST /api/account/bootstrap 建访客账户，再 POST /api/playback/{video}?mode=native 取 900 秒播放凭证；媒体经 youzidj.com 代理后 307 到 hls-pilot.youzidj.com；含成人内容，声明 mature",
       "url": "../plugins/youzi.source.js"
     }
   ]
