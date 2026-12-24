@@ -225,6 +225,13 @@
       "version": "1.0.0",
       "description": "野果短剧（yeguodj.com）单文件数据源：Nuxt 站，数据走 /api.php 的 POST JSON 接口；响应是 AES-128-CBC 加密的 JSON，插件用宿主原生 crypto 解密并校验 md5(sha256()) 签名；封面同样 AES 密文，交给宿主原生 transform 解密；首页给推荐轮播与 7 个推荐模块；分类包括探索（主题 / 设定 / 背景 / 时间 / 推荐 五个多维筛选）、排行榜（周榜 / 月榜）与原创；搜索、详情（全部分集与锁定状态）齐全；播放为 HLS，分片 AES-128，播放地址需 /api/playlet/play 换 auth_key（约 30 分钟有效）；主域名 yeguodj.com，备用 ygdj39.com；含成人内容，声明 mature",
       "url": "../plugins/yeguo.source.js"
+    },
+    {
+      "id": "youzi.source",
+      "name": "柚子短剧",
+      "version": "1.0.0",
+      "description": "柚子短剧（youzidj.com）单文件数据源：首页五个分区、短剧/AI成人/AI魔改/AI换脸分类分页、搜索、详情；播放为 fMP4 HLS，需先 POST /api/account/bootstrap 建访客账户，再 POST /api/playback/{video}?mode=native 取 900 秒播放凭证；媒体经 youzidj.com 代理后 307 到 hls-pilot.youzidj.com；含成人内容，声明 mature",
+      "url": "../plugins/youzi.source.js"
     }
   ]
 }

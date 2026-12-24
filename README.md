@@ -44,6 +44,7 @@ HGhub 客户端下载：<https://github.com/Minireel/HGhub/releases>
 | `zuida.source` 最大资源 | 首页 / 分类 / 搜索 / 详情 / 播放 | 成人内容，「内容范围」选「完整」 |
 | `vivy.source` vivyTV | 首页 / 分类 / 榜单 / 搜索 / 详情 / 播放 | 动漫站，无需登录 |
 | `yeguo.source` 野果短剧 | 首页 / 分类 / 筛选 / 搜索 / 详情 / 播放 | 成人内容，「内容范围」选「完整」 |
+| `youzi.source` 柚子短剧 | 首页 / 分类 / 搜索 / 详情 / 播放 | 成人内容，「内容范围」选「完整」；播放前自动建立访客账户 |
 
 ```
 manifest/manifest.json      插件列表，订阅入口
@@ -79,6 +80,7 @@ plugins/zy360.source.js 单文件插件
 plugins/zuida.source.js 单文件插件
 plugins/vivy.source.js 单文件插件
 plugins/yeguo.source.js 单文件插件
+plugins/youzi.source.js 单文件插件
 ```
 
 ## 订阅
@@ -100,6 +102,6 @@ https://raw.githubusercontent.com/poisonhs/HGhub-Plugin/main/manifest/manifest.j
 ## 说明
 
 - 不需要账号，不读写片库以外的数据，插件只在被调用时运行。
-- `tangxin.vlog`、`av321.source`、`av591.source`、`cg91.source`、`hanime16.source`、`heiliao.source`、`hl365.source`、`lovebox.source`、`hlws.source`、`huangguo.source`、`chengguo.source`、`zy155.source`、`iqiyizy.source`、`ikunzy.source`、`lz.source`、`zy360.source`、`fhapi.source`、`zuida.source` 与 `yeguo.source` 声明了 `meta.mature`。HGhub 0.0.7 起该偏好改名为「内容范围」（默认「标准」隐藏，选「完整」显示；沿用原来的成人内容开关，旧设置不会丢）。
+- `tangxin.vlog`、`av321.source`、`av591.source`、`cg91.source`、`hanime16.source`、`heiliao.source`、`hl365.source`、`lovebox.source`、`hlws.source`、`huangguo.source`、`chengguo.source`、`youzi.source`、`zy155.source`、`iqiyizy.source`、`ikunzy.source`、`lz.source`、`zy360.source`、`fhapi.source`、`zuida.source` 与 `yeguo.source` 声明了 `meta.mature`。HGhub 0.0.7 起该偏好改名为「内容范围」（默认「标准」隐藏，选「完整」显示；沿用原来的成人内容开关，旧设置不会丢）。
 - 数据与播放地址来自上游采集接口，站点换域名或改接口会导致插件失效；换地址时改对应插件顶部的 `API` 常量。
 - 流地址有时效，播放中途失效时宿主会带 `reason: "refresh"` 重新调用插件解析。
